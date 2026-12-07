@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+No change to how the adapter behaves: nothing to do when you upgrade.
+
+### Changed
+
+- The README now says that Squishling's `cache:` setting is ignored: nothing here goes over a network, so there is no
+  provider cache to write or read, whatever `cache:` is set to. (#28)
+- Developed and tested against Squishling 0.8.1 (the lockfile moved up from 0.5.1). The gem still requires only
+  Squishling 0.5.0 or later, and its specs also pass on 0.5.1. (#34)
+- Development and CI dependencies updated: `rubocop-rspec` 3.11, `ruby/setup-ruby` 1.347.0, and
+  `rubygems/release-gem` 1.5.0 (the action that publishes to RubyGems). (#32, #33, #35)
+- The release skills (`/prep-release`, `/finish-release`) now credit outside and first-time contributors in the
+  changelog and release notes. Maintainer tooling only; it is not part of the packaged gem. (#22)
+
 ## [0.2.0] - 2026-11-01
 
 ### Added

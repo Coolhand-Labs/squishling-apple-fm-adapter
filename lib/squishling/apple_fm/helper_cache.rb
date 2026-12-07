@@ -105,7 +105,7 @@ module Squishling
       # umask of 002 would leave a group-writable binary that the next call refuses. The binary is moved out of the
       # directory, and the directory removed. Leftovers of a killed build are swept first (the lock means none is live).
       def build_in_scratch(directory, target)
-        Dir.glob(File.join(directory, ".build-*")).each { |stale| FileUtils.rm_rf(stale) }
+        Dir.glob(".build-*", base: directory).each { |stale| FileUtils.rm_rf(File.join(directory, stale)) }
         Dir.mktmpdir(".build-", directory) do |scratch|
           output = File.join(scratch, "helper")
           swiftc(output)

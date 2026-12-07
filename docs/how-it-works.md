@@ -14,14 +14,14 @@ small Swift program, `lib/squishling/apple_fm/helper.swift`.
   `~/Library/Caches/squishling/apple_fm/<digest of the source>/helper` (under `$XDG_CACHE_HOME` when that is set, or in
   `cache_dir:`). A new gem version with a changed source builds a new binary; old ones stay until you delete the
   directory. The build takes a few seconds, runs under a file lock so concurrent processes build once, and is renamed into
-  place so nobody runs a half-written file: swiftc writes into a fresh private directory inside the cache, and the binary is
-  moved out of it. The cache directories are created readable only by you (mode 0700), because the binary's path is
-  predictable, and nothing there is trusted unless only you can change it: the `cache_dir:` and the digest directory
-  (the directories above `cache_dir:` aren't examined) must be owned by you and not writable by group or others, and an existing helper must be a regular file (not a
-  symlink) with the same owner and permissions. If any of that is false, for example a `cache_dir:` in a shared
-  directory, the adapter raises a `ConfigurationError` naming the path and does not run or build anything there; it never
-  changes the permissions of a directory it didn't create. Fix the owner or permissions, remove the file, or point
-  `cache_dir:` at a private directory.
+  place so nobody runs a half-written file: swiftc writes into a fresh private directory inside the cache, and the
+  binary is moved out of it. The cache directories are created readable only by you (mode 0700), because the binary's
+  path is predictable, and nothing there is trusted unless only you can change it. The `cache_dir:` and the digest
+  directory must be owned by you and not writable by group or others (the directories above `cache_dir:` aren't
+  examined), and an existing helper must be a regular file (not a symlink) with the same owner and permissions. If any
+  of that is false, for example a `cache_dir:` in a shared directory, the adapter raises a `ConfigurationError` naming
+  the path and does not run or build anything there; it never changes the permissions of a directory it didn't create.
+  Fix the owner or permissions, remove the file, or point `cache_dir:` at a private directory.
 - **One process per request.** Ruby writes one JSON request to its stdin and reads one JSON line from its stdout, so there
   is no server, no shared state, and Squishling's concurrent samples each get their own process (about 0.8 seconds per
   call once built, mostly model time).

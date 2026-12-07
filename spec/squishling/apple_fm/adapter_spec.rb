@@ -657,6 +657,19 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
         expect(Dir.glob(File.join(digest_dir, ".build-*"))).to be_empty
       end
 
+      it "builds in a cache_dir whose name has glob characters, and still sweeps leftovers there" do
+        bracketed = File.join(dir, "cache[1]{a}")
+        complete_in(bracketed)
+        built = File.join(bracketed, Dir.children(bracketed).first)
+        stale = File.join(built, ".build-old")
+        Dir.mkdir(stale)
+        File.delete(File.join(built, "helper"))
+
+        complete_in(bracketed)
+
+        expect(File.exist?(stale)).to be(false)
+      end
+
       it "leaves no build directory behind when the rename fails" do
         allow(File).to receive(:rename).and_raise(Errno::EXDEV)
 

@@ -61,14 +61,15 @@ Squishling's (`Squishling::Adapter::Base`, see its AGENTS.md); these are what th
   or `spec/`: this gem is a plugin and has to survive Squishling's refactors.
 - **Errors.** The adapter raises only `ConfigurationError` (setup mistakes: never retried or escalated) or `LLMError`
   (worth another attempt); any other exception propagates unwrapped. A setup mistake is a Mac that can't run Apple
-  Intelligence or has it off, a missing or failing `swiftc`, an unwritable cache, a cache that isn't private to the user (`HelperCache` refuses a
-  directory or helper that is foreign-owned, group/world-writable, or a symlink, and never chmods what it didn't
-  create), an unusable helper path, a schema the model can't generate, or a param the adapter doesn't take. A
-  context-window overflow, a guardrail refusal, a model that is still downloading, a crash, and a timeout are
-  `LLMError`s, and so is a rate limit: a `RateLimitError` (an `LLMError`, `retry_after` nil) when Squishling has it
-  (0.8+), a plain `LLMError` before. A `max_output_tokens` cutoff is not an error: it is a `Response` with empty content
-  and `finish_reason: :max_tokens`, which Squishling treats as invalid output (and says was a cutoff). The helper infers
-  it, since the framework only reports a decoding failure: any decoding failure with a limit set.
+  Intelligence or has it off, a missing or failing `swiftc`, an unwritable cache, a cache that isn't private to the
+  user (`HelperCache` refuses a directory or helper that is foreign-owned, group/world-writable, or a symlink, and
+  never chmods what it didn't create), an unusable helper path, a schema the model can't generate, or a param the
+  adapter doesn't take. A context-window overflow, a guardrail refusal, a model that is still downloading, a crash, and
+  a timeout are `LLMError`s, and so is a rate limit: a `RateLimitError` (an `LLMError`, `retry_after` nil) when
+  Squishling has it (0.8+), a plain `LLMError` before. A `max_output_tokens` cutoff is not an error: it is a `Response`
+  with empty content and `finish_reason: :max_tokens`, which Squishling treats as invalid output (and says was a
+  cutoff). The helper infers it, since the framework only reports a decoding failure: any decoding failure with a limit
+  set.
 - **Nothing from the system or the model in an error or log.** The Swift helper answers with a fixed error *code*, never
   Apple's own message; the Ruby side maps codes to its own texts, and an unknown code gets a generic one. Model output
   leaves only as the `Response` content. Don't echo the helper's stderr (it is discarded) or compiler output.
@@ -100,7 +101,7 @@ Squishling's (`Squishling::Adapter::Base`, see its AGENTS.md); these are what th
 
 `require "squishling/apple_fm"` registers the adapter as `:apple_fm`. The public surface is that adapter name and its
 options (`timeout:`, `helper:`, `cache_dir:`), `Squishling::AppleFM::Adapter`, `Squishling::AppleFM.register`, and
-`Squishling::AppleFM::VERSION`. `Helper` and `GenerationSchema` are internal. Don't break the public surface without a
+`Squishling::AppleFM::VERSION`. `Helper`, `HelperCache`, and `GenerationSchema` are internal. Don't break the public surface without a
 clear migration path in the changelog.
 
 ## Changelog and versioning

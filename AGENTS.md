@@ -61,7 +61,8 @@ Squishling's (`Squishling::Adapter::Base`, see its AGENTS.md); these are what th
   or `spec/`: this gem is a plugin and has to survive Squishling's refactors.
 - **Errors.** The adapter raises only `ConfigurationError` (setup mistakes: never retried or escalated) or `LLMError`
   (worth another attempt); any other exception propagates unwrapped. A setup mistake is a Mac that can't run Apple
-  Intelligence or has it off, a missing or failing `swiftc`, an unwritable cache, an unusable helper path, a schema the
+  Intelligence or has it off, a missing or failing `swiftc`, an unwritable cache, a cache that isn't private to the user (`HelperCache` refuses a
+  directory or helper that is foreign-owned, group/world-writable, or a symlink, and never chmods what it didn't create), an unusable helper path, a schema the
   model can't generate, or a param the adapter doesn't take. A context-window overflow, a guardrail refusal, a model
   that is still downloading, a crash, and a timeout are `LLMError`s, and so is a rate limit: a `RateLimitError` (an
   `LLMError`, `retry_after` nil) when Squishling has it (0.8+), a plain `LLMError` before. A `max_output_tokens`

@@ -86,8 +86,8 @@ the `PATH` or a helper for the current source is already in the cache. It is a q
 compiles, starts a process, writes a file, or raises, and it is asked again each time Squishling resolves the adapter, so
 installing Xcode while the process runs is noticed.
 
-**What it can't check:** whether the macOS is 26 or later, and whether Apple Intelligence is turned on and the model
-downloaded. Only the helper can tell, so on a Mac that has a compiler but not those, the adapter counts as available and
+**What it can't check:** whether the Mac is Apple Silicon running macOS 26 or later, and whether Apple Intelligence is
+turned on and the model downloaded. Only the helper can tell, so on a Mac that has a compiler but not those, the adapter counts as available and
 the first call raises `ConfigurationError` (it doesn't fall back to the next entry, since a setup mistake is never
 retried or escalated). `swiftc` is also found as `/usr/bin/swiftc` on a Mac with no developer tools, where it is only a
 stub that offers to install them, so that case looks available too and fails at the call.

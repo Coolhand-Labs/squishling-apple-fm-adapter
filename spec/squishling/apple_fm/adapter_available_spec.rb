@@ -142,26 +142,19 @@ RSpec.describe Squishling::AppleFM::Adapter, "#available?" do
       expect(File).not_to exist(cache)
     end
 
-    it "doesn't raise, and is false, when it can't look at the cache or the helper source" do
-      install_swiftc
+    it "doesn't raise, and is false, when the helper source or the cache can't be looked at" do
       adapter = described_class.new(cache_dir: cache)
-      allow(Digest::SHA256).to receive(:file).and_raise(Errno::EACCES)
 
-      expect(adapter.available?).to be(false)
-    end
+      [Errno::EACCES, Errno::ENOENT, IOError].each do |error|
+        allow(Digest::SHA256).to receive(:file).and_raise(error)
 
-    it "doesn't raise for an unreadable cache directory" do
-      FileUtils.mkdir_p(cache, mode: 0o000)
-
-      begin
-        expect(described_class.new(cache_dir: cache).available?).to be(false)
-      ensure
-        FileUtils.chmod(0o700, cache)
+        expect(adapter.available?).to be(false)
       end
     end
 
-    it "doesn't raise for a cache_dir under a file" do
+    it "doesn't raise for a cache_dir under a file, or for a PATH it can't read" do
       File.write(File.join(dir, "file"), "")
+      stub_const("ENV", ENV.to_h.merge("PATH" => "#{File.join(dir, 'file')}:\0bad"))
 
       expect(described_class.new(cache_dir: File.join(dir, "file", "cache")).available?).to be(false)
     end

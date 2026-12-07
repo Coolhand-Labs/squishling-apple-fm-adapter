@@ -53,15 +53,15 @@ module Squishling
       end
 
       # Whether a call could get a helper to run here, judged without running anything: false off macOS; with a
-      # prebuilt helper:, whether it is an executable file; else whether a binary for the current source is already
-      # cached, or swiftc is on the PATH to build one. It never compiles, starts a process, writes, or raises, and it
+      # prebuilt helper:, whether it is an executable file; else whether swiftc is on the PATH to build one, or a
+      # binary for the current source is already cached. It never compiles, starts a process, writes, or raises, and it
       # keeps no state (the cache, the PATH, and the compiler can all change), so any thread may ask. It can't tell
       # whether Apple Intelligence is on or the macOS is 26 or later: only the helper can, at the first call.
       def runnable?
         return false unless self.class.macos?
         return executable_file?(@path) if @path
 
-        executable_file?(cached_binary) || swiftc_on_path?
+        swiftc_on_path? || executable_file?(cached_binary)
       rescue StandardError
         false
       end

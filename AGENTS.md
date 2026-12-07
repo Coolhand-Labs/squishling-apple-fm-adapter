@@ -101,8 +101,8 @@ Squishling's (`Squishling::Adapter::Base`, see its AGENTS.md); these are what th
 
 `require "squishling/apple_fm"` registers the adapter as `:apple_fm`. The public surface is that adapter name and its
 options (`timeout:`, `helper:`, `cache_dir:`), `Squishling::AppleFM::Adapter`, `Squishling::AppleFM.register`, and
-`Squishling::AppleFM::VERSION`. `Helper`, `HelperCache`, and `GenerationSchema` are internal. Don't break the public surface without a
-clear migration path in the changelog.
+`Squishling::AppleFM::VERSION`. `Helper`, `HelperCache`, and `GenerationSchema` are internal. Don't break the public
+surface without a clear migration path in the changelog.
 
 ## Changelog and versioning
 

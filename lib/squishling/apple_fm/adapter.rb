@@ -128,7 +128,18 @@ module Squishling
       def failure(request, code)
         return configuration_error(request, SETUP_FAILURES[code]) if SETUP_FAILURES.key?(code)
 
-        llm_error(request, FAILURES.fetch(code, "the on-device model failed"))
+        message = FAILURES.fetch(code, "the on-device model failed")
+        return rate_limit_failure(request, message) if code == "rate_limited"
+
+        llm_error(request, message)
+      end
+
+      # Squishling 0.8+ has RateLimitError, which moves an escalation to the next model instead of retrying this one.
+      # Older Squishling gets the plain LLMError. Apple gives no wait time, so retry_after is nil.
+      def rate_limit_failure(request, message)
+        return llm_error(request, message) unless defined?(Squishling::RateLimitError)
+
+        Squishling::RateLimitError.new("#{request.label}: #{message}", retry_after: nil)
       end
 
       def path(name, value)

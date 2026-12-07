@@ -55,7 +55,8 @@ against your full schema anyway**, so a value that breaks a `pattern` is still r
 | A `temperature` that isn't a finite number of 0 or more, or a `max_output_tokens` that isn't a positive Integer that fits in 64 bits | `ConfigurationError` | the message names the param, never the value |
 | A reply cut off by `max_output_tokens` | invalid output (retried) | the framework only reports a decoding failure, so any decoding failure with a limit set is treated as a cutoff; the answer is empty and `finish_reason` is `:max_tokens`, so Squishling says it was a cutoff. Raise the limit or ask for less |
 | Prompt, schema, and answer over 4096 tokens | `LLMError` | depends on the input, so a retry or fallback may help |
-| Apple's guardrails decline, a rate limit, the model still downloading, an unsupported language | `LLMError` | |
+| Apple's guardrails decline, the model still downloading, an unsupported language | `LLMError` | |
+| The system rate-limits the request | `RateLimitError` (an `LLMError`) | on Squishling 0.8+ an escalation skips the rest of that step's attempts and moves to the next model; `retry_after` is `nil`, since Apple gives no wait time. On older Squishling it is a plain `LLMError` |
 | The helper crashes, answers with garbage, or takes longer than `timeout` | `LLMError` | a timed-out helper is killed |
 
 Messages carry only the kind of failure. The system's own message, the helper's stderr, and the model's output never

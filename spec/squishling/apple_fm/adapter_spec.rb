@@ -258,6 +258,33 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
         end
       end
 
+      describe "a rate limit" do
+        it "raises RateLimitError with no wait time, which an escalation answers by moving to the next model",
+          if: defined?(Squishling::RateLimitError) do
+          expect { failing("rate_limited").complete(adapter_request) }
+            .to raise_error(Squishling::RateLimitError, "Klass#call: the system rate-limited the request") { |error|
+              expect(error.retry_after).to be_nil
+              expect(error).to be_a(Squishling::LLMError)
+              expect(error.message).not_to include("SECRET")
+            }
+        end
+
+        it "raises a plain LLMError on a Squishling without RateLimitError" do
+          hide_const("Squishling::RateLimitError")
+
+          expect { failing("rate_limited").complete(adapter_request) }
+            .to raise_error(Squishling::LLMError, "Klass#call: the system rate-limited the request") { |error|
+              expect(error.class).to eq(Squishling::LLMError)
+              expect(error.message).not_to include("SECRET")
+            }
+        end
+
+        it "leaves the other failures as plain LLMErrors" do
+          expect { failing("guardrail").complete(adapter_request) }
+            .to raise_error(Squishling::LLMError) { |error| expect(error.class).to eq(Squishling::LLMError) }
+        end
+      end
+
       it "names the context window when the request didn't fit" do
         expect { failing("context_window").complete(adapter_request) }
           .to raise_error(Squishling::LLMError, /4096-token context window/)

@@ -3,7 +3,7 @@
 require "digest"
 require "fileutils"
 require "open3"
-require "securerandom"
+require "tmpdir"
 
 module Squishling
   module AppleFM
@@ -11,9 +11,10 @@ module Squishling
     # (<cache_dir>/<digest of the source>/helper) and is later run, so nothing is trusted unless only this user can
     # change it: both directories must be owned by the effective user and closed to group and others, and an existing
     # binary must be a regular file (not a symlink) that is owned by the user and closed the same way. What fails
-    # these checks raises Helper::Unavailable and is never repaired: the directories may be somebody else's, so
-    # they are not chmod-ed, and a file somebody else could have written is not run or replaced. Messages are fixed
-    # text that names the path; nothing from the system or the compiler is echoed.
+    # these checks raises Helper::Unavailable and is never repaired: the directories may be somebody else's, so they
+    # are not chmod-ed, and a file somebody else could have written is not run or replaced. (The directories above
+    # cache_dir are not examined.) Messages are fixed text that names the path; nothing from the system or the
+    # compiler is echoed.
     #
     # The build runs under a file lock (opened without following a symlink) in a fresh, private directory of its own,
     # because swiftc writes the output path itself; the finished binary is renamed into place, so nobody runs a
@@ -94,19 +95,23 @@ module Squishling
 
           build_in_scratch(directory, target)
         end
+      rescue Errno::ELOOP
+        raise Helper::Unavailable, "the apple_fm helper's lock file #{"#{target}.lock".inspect} is a symlink; remove " \
+                                   "it or use a private cache_dir:"
       end
 
-      # mkdir fails when the name exists, whatever it is, so the scratch directory is new and ours; the binary is
-      # moved out of it and the rest removed.
+      # swiftc writes its output path itself, so that is a file in a directory that is new and ours (mktmpdir makes it
+      # 0700 and fails if the name exists, whatever it is). Its mode is set here, not left to swiftc and the umask: a
+      # umask of 002 would leave a group-writable binary that the next call refuses. The binary is moved out of the
+      # directory, and the directory removed. Leftovers of a killed build are swept first (the lock means none is live).
       def build_in_scratch(directory, target)
-        path = File.join(directory, ".build-#{SecureRandom.hex(8)}")
-        Dir.mkdir(path, 0o700)
-        scratch = path
-        output = File.join(scratch, "helper")
-        swiftc(output)
-        File.rename(output, target)
-      ensure
-        FileUtils.rm_rf(scratch) if scratch
+        Dir.glob(File.join(directory, ".build-*")).each { |stale| FileUtils.rm_rf(stale) }
+        Dir.mktmpdir(".build-", directory) do |scratch|
+          output = File.join(scratch, "helper")
+          swiftc(output)
+          File.chmod(0o755, output)
+          File.rename(output, target)
+        end
       end
 
       def swiftc(output)

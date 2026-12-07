@@ -606,7 +606,7 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
         File.delete("#{target}.lock", target)
         File.symlink(victim, "#{target}.lock")
 
-        expect { complete_in }.to raise_error(Squishling::ConfigurationError, /can't be built in/)
+        expect_refusal(/lock file .* is a symlink/)
         expect(File.read(victim)).to eq("keep")
         expect(Open3).to have_received(:capture2e).once
       end
@@ -623,8 +623,45 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
         complete_in
 
         expect(outputs.size).to eq(1)
-        expect(File.dirname(outputs.first)).to match(%r{/\.build-\h{16}\z})
+        expect(File.dirname(outputs.first)).to match(%r{/\.build-[^/]+\z})
         expect(File.exist?(File.dirname(outputs.first))).to be(false)
+      end
+
+      it "accepts a directory that others can read but not write" do
+        FileUtils.mkdir_p(cache)
+        File.chmod(0o755, cache)
+
+        expect(complete_in.content).to eq("{}")
+      end
+
+      it "makes the binary private to write whatever the umask, so the next call still trusts it" do
+        allow(Open3).to receive(:capture2e) do |*command|
+          File.write(command.last, "#!#{RbConfig.ruby}\nprint '{\"content\":\"{}\"}'\n")
+          FileUtils.chmod(0o775, command.last)
+          ["", status]
+        end
+
+        2.times { expect(complete_in.content).to eq("{}") }
+        expect(File.stat(target).mode & 0o022).to eq(0)
+        expect(Open3).to have_received(:capture2e).once
+      end
+
+      it "sweeps the leftovers of a killed build" do
+        complete_in
+        stale = File.join(digest_dir, ".build-killed")
+        Dir.mkdir(stale)
+        File.delete(target)
+
+        complete_in
+
+        expect(Dir.glob(File.join(digest_dir, ".build-*"))).to be_empty
+      end
+
+      it "leaves no build directory behind when the rename fails" do
+        allow(File).to receive(:rename).and_raise(Errno::EXDEV)
+
+        expect { complete_in }.to raise_error(Squishling::ConfigurationError, /can't be built in/)
+        expect(Dir.glob(File.join(cache, "*", ".build-*"))).to be_empty
       end
 
       it "leaves no build directory behind when swiftc fails" do

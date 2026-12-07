@@ -17,7 +17,7 @@ small Swift program, `lib/squishling/apple_fm/helper.swift`.
   place so nobody runs a half-written file: swiftc writes into a fresh private directory inside the cache, and the binary is
   moved out of it. The cache directories are created readable only by you (mode 0700), because the binary's path is
   predictable, and nothing there is trusted unless only you can change it: the `cache_dir:` and the digest directory
-  must be owned by you and not writable by group or others, and an existing helper must be a regular file (not a
+  (the directories above `cache_dir:` aren't examined) must be owned by you and not writable by group or others, and an existing helper must be a regular file (not a
   symlink) with the same owner and permissions. If any of that is false, for example a `cache_dir:` in a shared
   directory, the adapter raises a `ConfigurationError` naming the path and does not run or build anything there; it never
   changes the permissions of a directory it didn't create. Fix the owner or permissions, remove the file, or point

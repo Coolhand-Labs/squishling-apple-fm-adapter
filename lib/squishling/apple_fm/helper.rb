@@ -52,11 +52,12 @@ module Squishling
         raise Unavailable, "the apple_fm helper #{command.inspect} can't be run"
       end
 
-      # Whether a call could get a helper to run here, judged without running anything: false off macOS; with a
-      # prebuilt helper:, whether it is an executable file; else whether swiftc is on the PATH to build one, or a
-      # binary for the current source is already cached. It never compiles, starts a process, writes, or raises, and it
-      # keeps no state (the cache, the PATH, and the compiler can all change), so any thread may ask. It can't tell
-      # whether Apple Intelligence is on or the macOS is 26 or later: only the helper can, at the first call.
+      # Whether a call could get a helper to run here, judged without running anything. False off macOS (even with a
+      # helper:, which a direct call would run, since the model isn't there). With a prebuilt helper:, whether it is
+      # an executable file; else whether swiftc is on the PATH to build one, or a binary for the current source is
+      # already cached. It never compiles, starts a process, writes, or raises, and it keeps no state (the cache, the
+      # PATH, and the compiler can all change), so any thread may ask. It can't tell whether Apple Intelligence is on or
+      # the macOS is 26 or later: only the helper can, at the first call.
       def runnable?
         return false unless self.class.macos?
         return executable_file?(@path) if @path

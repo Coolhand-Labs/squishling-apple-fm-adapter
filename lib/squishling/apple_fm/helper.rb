@@ -23,6 +23,11 @@ module Squishling
       class Failed < StandardError
       end
 
+      # Whether this is macOS: the one platform the on-device model exists on.
+      def self.macos?
+        RUBY_PLATFORM.include?("darwin")
+      end
+
       # path: a prebuilt helper to use instead of compiling the bundled source. cache_dir: where compiled helpers go.
       def initialize(path: nil, cache_dir: nil)
         @path = path
@@ -47,7 +52,36 @@ module Squishling
         raise Unavailable, "the apple_fm helper #{command.inspect} can't be run"
       end
 
+      # Whether a call could get a helper to run here, judged without running anything: false off macOS; with a
+      # prebuilt helper:, whether it is an executable file; else whether a binary for the current source is already
+      # cached, or swiftc is on the PATH to build one. It never compiles, starts a process, writes, or raises, and it
+      # keeps no state (the cache, the PATH, and the compiler can all change), so any thread may ask. It can't tell
+      # whether Apple Intelligence is on or the macOS is 26 or later: only the helper can, at the first call.
+      def runnable?
+        return false unless self.class.macos?
+        return executable_file?(@path) if @path
+
+        executable_file?(cached_binary) || swiftc_on_path?
+      rescue StandardError
+        false
+      end
+
       private
+
+      def executable_file?(path)
+        File.file?(path) && File.executable?(path)
+      end
+
+      # swiftc is found the way Open3 will look for it when it builds.
+      def swiftc_on_path?
+        ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).reject(&:empty?)
+          .any? { |directory| executable_file?(File.join(directory, "swiftc")) }
+      end
+
+      # Where the binary built from the current source lives (or will live).
+      def cached_binary
+        File.join(@cache_dir, Digest::SHA256.file(SOURCE).hexdigest[0, 16], "helper")
+      end
 
       # The reader starts before the write, and the write runs in a thread of its own: a helper that fills its stdout
       # before it has read all of stdin, or never reads stdin, can't block the call past the timeout. A thread that
@@ -107,11 +141,9 @@ module Squishling
       end
 
       def build
-        unless RUBY_PLATFORM.include?("darwin")
-          raise Unavailable, "Apple's on-device model needs macOS 26 or later on Apple Silicon"
-        end
+        raise Unavailable, "Apple's on-device model needs macOS 26 or later on Apple Silicon" unless self.class.macos?
 
-        target = File.join(@cache_dir, Digest::SHA256.file(SOURCE).hexdigest[0, 16], "helper")
+        target = cached_binary
         compile(target) unless File.executable?(target)
         target
       end

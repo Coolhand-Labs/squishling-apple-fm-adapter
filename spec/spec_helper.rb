@@ -4,6 +4,14 @@ require "simplecov"
 require "squishling/apple_fm"
 
 module AdapterHelpers
+  # Expects the block to raise error_class with a message that matches and carries none of the system's own words.
+  def expect_clean_refusal(error_class, message, system_text, &action)
+    expect(&action).to raise_error(error_class) do |error|
+      expect(error.message).to match(message)
+      expect(error.message).not_to match(system_text)
+    end
+  end
+
   # An Adapter::Request for specs that call the adapter directly.
   def adapter_request(schema: nil, **overrides)
     schema ||= { "name" => "Response", "strict" => true,

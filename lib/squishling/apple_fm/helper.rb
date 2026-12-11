@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-require "digest"
-require "fileutils"
 require "json"
 require "open3"
+
+require_relative "helper_cache"
 
 module Squishling
   module AppleFM
@@ -32,6 +32,7 @@ module Squishling
       def initialize(path: nil, cache_dir: nil)
         @path = path
         @cache_dir = cache_dir || default_cache_dir
+        @cache = HelperCache.new(@cache_dir, SOURCE)
         @build_lock = Mutex.new
       end
 
@@ -81,7 +82,7 @@ module Squishling
 
       # Where the binary built from the current source lives (or will live).
       def cached_binary
-        File.join(@cache_dir, Digest::SHA256.file(SOURCE).hexdigest[0, 16], "helper")
+        @cache.binary_path
       end
 
       # The reader starts before the write, and the write runs in a thread of its own: a helper that fills its stdout
@@ -137,46 +138,8 @@ module Squishling
       def executable
         @build_lock.synchronize do
           @executable = nil unless @executable && File.executable?(@executable)
-          @executable ||= @path || build
+          @executable ||= @path || @cache.executable
         end
-      end
-
-      def build
-        raise Unavailable, "Apple's on-device model needs macOS 26 or later on Apple Silicon" unless self.class.macos?
-
-        target = cached_binary
-        compile(target) unless File.executable?(target)
-        target
-      end
-
-      # Compiled to a temporary name and renamed into place, under a file lock so that concurrent processes build
-      # once and none runs a half-written binary. The directories it creates are private to the user: the binary's
-      # path is predictable (the source's digest), so nobody else may be able to put a file there.
-      def compile(target)
-        FileUtils.mkdir_p(File.dirname(target), mode: 0o700)
-        File.open("#{target}.lock", File::RDWR | File::CREAT) do |lock|
-          lock.flock(File::LOCK_EX)
-          next if File.executable?(target)
-
-          temporary = "#{target}.#{Process.pid}.tmp"
-          swiftc(temporary)
-          File.rename(temporary, target)
-        end
-      rescue SystemCallError
-        raise Unavailable, "the apple_fm helper can't be built in #{@cache_dir.inspect}; give the adapter a writable " \
-                           "cache_dir:"
-      end
-
-      def swiftc(output)
-        command = ["swiftc", "-O", SOURCE, "-o", output]
-        _, status = Open3.capture2e(*command)
-        return if status.success?
-
-        FileUtils.rm_f(output)
-        raise Unavailable, "compiling the apple_fm helper failed; run `#{command.join(' ')}` to see why " \
-                           "(it needs Xcode 26 or later, or its Command Line Tools)"
-      rescue Errno::ENOENT
-        raise Unavailable, "swiftc wasn't found; install Xcode or run `xcode-select --install`"
       end
 
       # $XDG_CACHE_HOME when it is set and not empty (the XDG spec treats empty as unset), else ~/Library/Caches.

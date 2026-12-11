@@ -14,9 +14,14 @@ small Swift program, `lib/squishling/apple_fm/helper.swift`.
   `~/Library/Caches/squishling/apple_fm/<digest of the source>/helper` (under `$XDG_CACHE_HOME` when that is set, or in
   `cache_dir:`). A new gem version with a changed source builds a new binary; old ones stay until you delete the
   directory. The build takes a few seconds, runs under a file lock so concurrent processes build once, and is renamed into
-  place so nobody runs a half-written file. The cache directories are created readable only by you (mode 0700), because
-  the binary's path is predictable; if you point `cache_dir:` at a directory that others can write to, they could put a
-  binary there, so keep it private.
+  place so nobody runs a half-written file: swiftc writes into a fresh private directory inside the cache, and the
+  binary is moved out of it. The cache directories are created readable only by you (mode 0700), because the binary's
+  path is predictable, and nothing there is trusted unless only you can change it. The `cache_dir:` and the digest
+  directory must be owned by you and not writable by group or others (the directories above `cache_dir:` aren't
+  examined), and an existing helper must be a regular file (not a symlink) with the same owner and permissions. If any
+  of that is false, for example a `cache_dir:` in a shared directory, the adapter raises a `ConfigurationError` naming
+  the path and does not run or build anything there; it never changes the permissions of a directory it didn't create.
+  Fix the owner or permissions, remove the file, or point `cache_dir:` at a private directory.
 - **One process per request.** Ruby writes one JSON request to its stdin and reads one JSON line from its stdout, so there
   is no server, no shared state, and Squishling's concurrent samples each get their own process (about 0.8 seconds per
   call once built, mostly model time).
@@ -50,6 +55,7 @@ against your full schema anyway**, so a value that breaks a `pattern` is still r
 | Not macOS, or an Apple Silicon Mac without macOS 26 | `ConfigurationError` | never retried |
 | Apple Intelligence off, or the device ineligible | `ConfigurationError` | the message says to turn it on |
 | `swiftc` missing, the compile fails, or the cache isn't writable | `ConfigurationError` | the message gives the command to run |
+| The cache directory or the cached helper isn't private to you (owned by someone else, writable by group or others, or the helper is a symlink) | `ConfigurationError` | the message names the path; nothing is run or rebuilt there |
 | A schema the model can't generate | `ConfigurationError` | |
 | A param other than `temperature` / `max_output_tokens` | `ConfigurationError` | the message names the param, never its value; with `ignore_unsupported_params: true` it is dropped instead |
 | A `temperature` that isn't a finite number of 0 or more, or a `max_output_tokens` that isn't a positive Integer that fits in 64 bits | `ConfigurationError` | the message names the param, never the value |
@@ -154,4 +160,6 @@ on-device model still can't do a call, that is a limit of development here, not 
 - `swiftc wasn't found`: `xcode-select --install`, or install Xcode.
 - `compiling the apple_fm helper failed`: run the `swiftc` command in the message to see Swift's own output. The framework
   needs Xcode 26 or later.
+- `must be a directory owned by you` or `must be a regular file owned by you`: the cache isn't private to you. Use a
+  private `cache_dir:`, or fix the owner and permissions (`chmod go-w`), or remove the file.
 - A stale or suspect binary: delete `~/Library/Caches/squishling/apple_fm`; it rebuilds on the next call.

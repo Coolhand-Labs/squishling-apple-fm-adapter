@@ -500,6 +500,194 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
       expect(private_dirs.map { |path| File.stat(path).mode & 0o777 }).to all(eq(0o700))
     end
 
+    describe "trusting the cache" do
+      let(:digest_dir) { Dir.glob(File.join(cache, "*")).first }
+      let(:target) { File.join(digest_dir, "helper") }
+      let(:system_text) { /Errno|Permission denied|Operation not permitted|Not a directory|Too many levels/ }
+
+      def complete_in(directory = cache)
+        described_class.new(cache_dir: directory).complete(adapter_request)
+      end
+
+      def expect_refusal(message, directory = cache)
+        expect_clean_refusal(Squishling::ConfigurationError, message, system_text) { complete_in(directory) }
+      end
+
+      before { fake_swiftc }
+
+      [0o770, 0o707, 0o777, 0o720].each do |mode|
+        it "refuses a cache_dir with mode #{mode.to_s(8)} without changing it, and builds nothing in it" do
+          FileUtils.mkdir_p(cache)
+          File.chmod(mode, cache)
+
+          expect_refusal(/#{Regexp.escape(cache.inspect)} must be a directory owned by you that group and others can't/)
+          expect(File.stat(cache).mode & 0o777).to eq(mode)
+          expect(Dir.children(cache)).to be_empty
+          expect(Open3).not_to have_received(:capture2e)
+        end
+      end
+
+      it "refuses a digest directory that group or others can write to, without changing it" do
+        complete_in
+        File.chmod(0o775, digest_dir)
+
+        expect_refusal(/#{Regexp.escape(digest_dir.inspect)} must be a directory owned by you/)
+        expect(File.stat(digest_dir).mode & 0o777).to eq(0o775)
+      end
+
+      it "refuses a cache_dir owned by another user" do
+        FileUtils.mkdir_p(cache, mode: 0o700)
+        allow(Process).to receive(:euid).and_return(Process.euid + 1)
+
+        expect_refusal(/#{Regexp.escape(cache.inspect)} must be a directory owned by you/)
+        expect(Open3).not_to have_received(:capture2e)
+      end
+
+      it "refuses a digest directory that is a symlink" do
+        complete_in
+        moved = File.join(dir, "elsewhere")
+        File.rename(digest_dir, moved)
+        File.symlink(moved, digest_dir)
+
+        expect_refusal(/must be a directory owned by you/)
+      end
+
+      it "accepts a cache_dir that is a symlink to a private directory" do
+        real = File.join(dir, "real")
+        FileUtils.mkdir_p(real, mode: 0o700)
+        File.symlink(real, cache)
+
+        expect(complete_in.content).to eq("{}")
+        expect(Dir.glob(File.join(real, "*", "helper"))).not_to be_empty
+      end
+
+      it "refuses an existing helper that is a symlink, and doesn't run it" do
+        complete_in
+        planted = script_helper("File.write(#{record.inspect}, 'ran')\nprint '{\"content\":\"{}\"}'", name: "planted")
+        File.delete(target)
+        File.symlink(planted, target)
+
+        expect_refusal(/cached apple_fm helper #{Regexp.escape(target.inspect)} must be a regular file/)
+        expect(File.exist?(record)).to be(false)
+        expect(File.symlink?(target)).to be(true)
+      end
+
+      it "refuses an existing helper that group or others can write to" do
+        complete_in
+        File.chmod(0o775, target)
+
+        expect_refusal(/must be a regular file owned by you that group and others can't write to/)
+      end
+
+      it "refuses an existing helper owned by another user" do
+        complete_in
+        foreign = instance_double(File::Stat, file?: true, directory?: false, uid: Process.euid + 1, mode: 0o100755)
+        allow(File).to receive(:lstat).and_call_original
+        allow(File).to receive(:lstat).with(target).and_return(foreign)
+
+        expect_refusal(/must be a regular file owned by you/)
+      end
+
+      it "refuses a helper that is a directory" do
+        complete_in
+        File.delete(target)
+        Dir.mkdir(target, 0o700)
+
+        expect_refusal(/must be a regular file/)
+      end
+
+      it "doesn't write through a symlink planted where the lock file goes" do
+        complete_in
+        victim = File.join(dir, "victim")
+        File.write(victim, "keep")
+        File.delete("#{target}.lock", target)
+        File.symlink(victim, "#{target}.lock")
+
+        expect_refusal(/lock file .* is a symlink/)
+        expect(File.read(victim)).to eq("keep")
+        expect(Open3).to have_received(:capture2e).once
+      end
+
+      it "compiles into a fresh private directory, never at a predictable path in the cache" do
+        outputs = []
+        allow(Open3).to receive(:capture2e) do |*command|
+          outputs << command.last
+          File.write(command.last, "#!#{RbConfig.ruby}\nprint '{\"content\":\"{}\"}'\n")
+          FileUtils.chmod(0o755, command.last)
+          ["", status]
+        end
+
+        complete_in
+
+        expect(outputs.size).to eq(1)
+        expect(File.dirname(outputs.first)).to match(%r{/\.build-[^/]+\z})
+        expect(File.exist?(File.dirname(outputs.first))).to be(false)
+      end
+
+      it "accepts a directory that others can read but not write" do
+        FileUtils.mkdir_p(cache)
+        File.chmod(0o755, cache)
+
+        expect(complete_in.content).to eq("{}")
+      end
+
+      it "makes the binary private to write whatever the umask, so the next call still trusts it" do
+        allow(Open3).to receive(:capture2e) do |*command|
+          File.write(command.last, "#!#{RbConfig.ruby}\nprint '{\"content\":\"{}\"}'\n")
+          FileUtils.chmod(0o775, command.last)
+          ["", status]
+        end
+
+        2.times { expect(complete_in.content).to eq("{}") }
+        expect(File.stat(target).mode & 0o022).to eq(0)
+        expect(Open3).to have_received(:capture2e).once
+      end
+
+      it "sweeps the leftovers of a killed build" do
+        complete_in
+        stale = File.join(digest_dir, ".build-killed")
+        Dir.mkdir(stale)
+        File.delete(target)
+
+        complete_in
+
+        expect(Dir.glob(File.join(digest_dir, ".build-*"))).to be_empty
+      end
+
+      it "builds in a cache_dir whose name has glob characters, and still sweeps leftovers there" do
+        bracketed = File.join(dir, "cache[1]{a}")
+        complete_in(bracketed)
+        built = File.join(bracketed, Dir.children(bracketed).first)
+        stale = File.join(built, ".build-old")
+        Dir.mkdir(stale)
+        File.delete(File.join(built, "helper"))
+
+        complete_in(bracketed)
+
+        expect(File.exist?(stale)).to be(false)
+      end
+
+      it "leaves no build directory behind when the rename fails" do
+        allow(File).to receive(:rename).and_raise(Errno::EXDEV)
+
+        expect { complete_in }.to raise_error(Squishling::ConfigurationError, /can't be built in/)
+        expect(Dir.glob(File.join(cache, "*", ".build-*"))).to be_empty
+      end
+
+      it "leaves no build directory behind when swiftc fails" do
+        fake_swiftc(instance_double(Process::Status, success?: false))
+
+        expect { complete_in }.to raise_error(Squishling::ConfigurationError, /compiling the apple_fm helper failed/)
+        expect(Dir.glob(File.join(cache, "*", ".build-*"))).to be_empty
+      end
+
+      it "still builds and runs from a normal private cache, and reuses it" do
+        expect(complete_in.content).to eq("{}")
+        expect(complete_in.content).to eq("{}")
+        expect(Open3).to have_received(:capture2e).once
+      end
+    end
+
     it "raises ConfigurationError when swiftc fails, and caches nothing" do
       fake_swiftc(instance_double(Process::Status, success?: false))
 

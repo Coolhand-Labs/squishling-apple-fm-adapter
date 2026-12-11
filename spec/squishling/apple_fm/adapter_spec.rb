@@ -510,10 +510,7 @@ usage: { input_tokens: "7", output_tokens: 3, x: 1 } }))
       end
 
       def expect_refusal(message, directory = cache)
-        expect { complete_in(directory) }.to raise_error(Squishling::ConfigurationError) do |error|
-          expect(error.message).to match(message)
-          expect(error.message).not_to match(system_text)
-        end
+        expect_clean_refusal(Squishling::ConfigurationError, message, system_text) { complete_in(directory) }
       end
 
       before { fake_swiftc }

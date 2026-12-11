@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- `Squishling::AppleFM::Adapter#available?`, Squishling's optional hook for candidate lists. With Squishling 0.8 or
+  later, `config.adapter = [{ type: :apple_fm }, :ruby_llm]` now uses the on-device model where it can run and falls
+  through to the next entry where it can't (it used to count as available everywhere, even on a Linux server). It is
+  true only on macOS, with a `helper:` that is an executable file, or with `swiftc` on the `PATH` or a helper for the
+  current source already cached. It never compiles, starts a process or the model, or writes a file. It can't tell
+  whether the Mac is Apple Silicon on macOS 26 or later or has Apple Intelligence turned on; that is still a
+  `ConfigurationError` at the first call, and the list does not fall through for it. See
+  [falling back](docs/how-it-works.md#falling-back-when-it-cant-run-here). (#38)
+
+### Changed
+
+- When the system rate-limits a request, the adapter now raises `Squishling::RateLimitError` (an `LLMError`, with
+  `retry_after` of `nil` since Apple gives no wait time) on Squishling 0.8 or later, with the same message as before.
+  An escalation now skips the rest of that step's attempts and moves to the next model instead of retrying the
+  throttled on-device model. `rescue Squishling::LLMError` and `squish_fallback` still catch it. On older Squishling it
+  is a plain `LLMError`, as before. (#37)
+- The docs now describe what the on-device model gets wrong, measured on macOS 26.6.2: it can invent a value for an
+  optional field the input doesn't state, and on a re-ask it often repeats its rejected answer. The README and
+  `docs/how-it-works.md` gain a short guide to writing Squishling classes that work well with it (say in `purpose` when
+  a field must stay `null`, don't pass inputs the task doesn't need, write validation messages that say what to do).
+  Documentation only. (#41)
+- Development dependency updated: `rubocop` 1.93.0. (#29)
+
+### Security
+
+- The compiled helper is no longer run, or built into, a cache that someone else could have changed. Its path is
+  predictable (`<cache_dir>/<digest of the source>/helper`), so before, a `cache_dir:` in a directory that other users
+  can write to let them plant a binary that would be run, or a symlink that `swiftc` would write through. Now the
+  `cache_dir:` and the digest directory must be directories owned by you that group and others can't write to (the
+  `cache_dir:` itself may be a symlink to one), and an existing helper must be a regular file, not a symlink, with the
+  same owner and permissions. The lock file is opened without following a symlink, and `swiftc` builds into a fresh
+  private directory inside the cache instead of a predictable temporary name. A failed check raises a
+  `ConfigurationError` that names the path; nothing is run, rebuilt, repaired or `chmod`-ed there. The default
+  location (`~/Library/Caches/squishling/apple_fm`) is private, so most people see no change. (#39)
+
+  **If you upgrade and get `must be a directory owned by you` or `must be a regular file owned by you`:** your
+  `cache_dir:` (or a helper built earlier under a group-writable umask) is writable by others. Point `cache_dir:` at a
+  private directory, run `chmod go-w` on it, or delete the cache and let it rebuild.
+
 ## [0.2.1] - 2026-12-07
 
 No change to how the adapter behaves: nothing to do when you upgrade.

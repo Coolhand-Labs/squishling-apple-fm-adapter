@@ -64,10 +64,22 @@ provider cache to write or read, whatever `cache:` is set to.
 This is a small on-device model, for **developing** the shape of a call, not for judging its quality:
 
 - The **context window is 4096 tokens** for the prompt, schema, and answer together; a call that doesn't fit is an `LLMError`.
-- An **optional nested object** (`optional { object { ... } }`) often comes back `null` even when the input has the
-  value; in testing, an optional scalar was filled in reliably. Make the object required, with `[]` or `""` for "none"
-  in its fields, when it matters.
+- It can **invent a value for an optional field** that the input doesn't state, for example when the prompt frames the
+  task around a figure it could work out (a sample size) or passes an input it can copy (today's date as a deadline).
+  Changing the schema doesn't help; a sentence in the prompt does. Otherwise a flat optional field comes back `null`
+  or filled in as it should.
+- An **optional nested object** (`optional(:vitals) { object { ... } }`) often comes back `null` even when the input
+  has the value. If that shape suits your production model too, make the object required, with `[]` or `""` for
+  "none" in its fields.
+- On a **re-ask** after a validation failure, it often repeats the rejected answer word for word.
 - It picks between choices less reliably than a hosted model.
+
+The invented values and repeated answers come from the model, not the adapter. A clearer class helps, and is right
+for a hosted model too: say plainly in `purpose` when a field must stay `null`, don't frame the task around a figure or
+pass inputs it doesn't need, and write validation messages that say what to give instead. Keep the class correct for
+your production model; don't reshape it to suit this one. See
+[Limits of the model](docs/how-it-works.md#limits-of-the-model) for the measurements and
+[Writing Squishling classes for Apple Foundation Models](docs/how-it-works.md#writing-squishling-classes-for-apple-foundation-models).
 
 ## Documentation
 

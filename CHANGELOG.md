@@ -34,6 +34,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Documentation only. (#41)
 - Development dependency updated: `rubocop` 1.93.0. (#29)
 
+### Security
+
+- The compiled helper is no longer run, or built into, a cache that someone else could have changed. Its path is
+  predictable (`<cache_dir>/<digest of the source>/helper`), so before, a `cache_dir:` in a directory that other users
+  can write to let them plant a binary that would be run, or a symlink that `swiftc` would write through. Now the
+  `cache_dir:` and the digest directory must be directories owned by you that group and others can't write to (the
+  `cache_dir:` itself may be a symlink to one), and an existing helper must be a regular file, not a symlink, with the
+  same owner and permissions. The lock file is opened without following a symlink, and `swiftc` builds into a fresh
+  private directory inside the cache instead of a predictable temporary name. A failed check raises a
+  `ConfigurationError` that names the path; nothing is run, rebuilt, repaired or `chmod`-ed there. The default
+  location (`~/Library/Caches/squishling/apple_fm`) is private, so most people see no change. (#39)
+
+  **If you upgrade and get `must be a directory owned by you` or `must be a regular file owned by you`:** your
+  `cache_dir:` (or a helper built earlier under a group-writable umask) is writable by others. Point `cache_dir:` at a
+  private directory, run `chmod go-w` on it, or delete the cache and let it rebuild.
+
 ## [0.2.1] - 2026-12-07
 
 No change to how the adapter behaves: nothing to do when you upgrade.

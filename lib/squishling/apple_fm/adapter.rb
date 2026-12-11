@@ -66,6 +66,15 @@ module Squishling
         raise llm_error(request, e.message)
       end
 
+      # Whether this adapter could run here, for a Squishling candidate list such as
+      # [{ type: :apple_fm }, :ruby_llm] (Squishling 0.8 and later; an older Squishling never asks). True on macOS
+      # with a prebuilt helper: that is executable, or a compiler (or a cached build) to make one. It checks no more
+      # than that, and starts nothing: whether Apple Intelligence is on, or the macOS is 26 or later, is known only
+      # at the first call, which raises ConfigurationError if not. It answers fresh each time and never raises.
+      def available?
+        @helper.runnable?
+      end
+
       private
 
       def payload(request)

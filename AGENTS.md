@@ -89,6 +89,10 @@ Squishling's (`Squishling::Adapter::Base`, see its AGENTS.md); these are what th
   `false`) drops them instead, so a class written for a hosted model runs unchanged. `model:` and `provider:` are
   ignored: the system has one model.
 - **Platform honesty.** Off macOS the adapter raises `ConfigurationError` when it would have to build; it never pretends.
+  `Adapter#available?` (Squishling's optional hook for candidate lists) is a quick, stateless look at the machine:
+  false off macOS, with a `helper:` that isn't an executable file, or with no `swiftc` on the `PATH` and no cached
+  binary; otherwise true. It never compiles, starts a process or the model, writes a file, or raises, and keeps no
+  state. It can't know whether Apple Intelligence is on; that stays a `ConfigurationError` at call time.
   Requiring the gem on a Squishling without `register_adapter` raises `LoadError` with the fix.
 
 ## Public API

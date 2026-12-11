@@ -70,6 +70,33 @@ unchanged: everything except `temperature` and `max_output_tokens` is dropped wi
 dropped whatever its value. Those two are still checked, since they are sent. It is off by default, so a param that
 does nothing still fails loudly. A value that isn't `true` or `false` is a `ConfigurationError`.
 
+## Falling back when it can't run here
+
+Squishling 0.8 and later takes a list for `config.adapter` and uses the first entry that is registered, has its gem, and
+answers `available?`. The adapter answers it, so a codebase can use the on-device model on a developer's Mac and a hosted
+model everywhere else, with no `if`:
+
+```ruby
+Squishling.configure do |config|
+  config.adapter = [{ type: :apple_fm, ignore_unsupported_params: true }, :ruby_llm]
+end
+```
+
+`available?` is true only on macOS, and then when a `helper:` was given and is an executable file, or when `swiftc` is
+on the `PATH` or a helper for the current source is already in the cache. (Off macOS it is false even for a `helper:`:
+a direct call would run one, but the model is not there.) It is a quick look at the machine: it never compiles, starts a
+process, writes a file, or raises, and it is asked again each time Squishling resolves the adapter, so installing Xcode
+while the process runs is noticed.
+
+**What it can't check:** whether the Mac is Apple Silicon running macOS 26 or later, and whether Apple Intelligence is
+turned on and the model downloaded. Only the helper can tell, so on a Mac that has a compiler but not those, the
+adapter counts as available and the first call raises `ConfigurationError` (it doesn't fall back to the next entry,
+since a setup mistake is never retried or escalated). `swiftc` is also found as `/usr/bin/swiftc` on a Mac with no
+developer tools, where it is only a stub that offers to install them, so that case looks available too and fails at the
+call.
+
+An older Squishling never asks, so the adapter works there as before.
+
 ## Limits of the model
 
 It is a small on-device model, so it is for developing the shape of a call. The run counts below were measured on

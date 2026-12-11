@@ -71,17 +71,53 @@ does nothing still fails loudly. A value that isn't `true` or `false` is a `Conf
 
 ## Limits of the model
 
-It is a small on-device model, so it is for developing the shape of a call:
+It is a small on-device model, so it is for developing the shape of a call. The run counts below were measured on
+macOS 26.6.2. The invented values and repeated answers come from the model: the adapter already sends Squishling's
+request as faithfully as Apple's dialect allows, and they remain.
 
 - **4096-token context window**, shared by the instructions, the conversation (a retry replays the rejected answer), the
   schema, and the answer.
-- **An optional nested object comes back `null`.** Given a note that says "Heart rate 88", `optional :vitals { object {
-  integer :heart_rate } }` was `null` in 10 of 10 runs, while the same field required returned 88 in 10 of 10, and a
-  flat `optional(:heart_rate) { integer }` returned 88 in 10 of 10. The schema sent is the expected
-  `anyOf: [object, null]`, so whether this is the model's preference for the `null` branch or something in how the
-  union is written is not established; an earlier note that reordering the union or describing the field doesn't help
-  has not been re-checked. Make the object required, with `[]` or `""` for "none" in its fields, if it matters.
+- **Optional fields are sent as Squishling means them** (a titled `anyOf` with `null`, see [Schemas](#schemas)), and the
+  model fills them correctly in a plain extraction. Asked for a person's name, age, and city from a sentence that gives
+  only the name, the model left age and city `null` in 4 of 4 runs; given a note that says "Heart rate 88", a flat
+  `optional(:heart_rate) { integer }` returned 88 in 10 of 10.
+- **It can invent values for optional fields when the prompt frames the task around a figure or passes a value it can
+  copy.** A class read a free-text goal for an A/B test into optional fields, among them a minimum sample size and a
+  deadline date; its `purpose` said the reading would be used to work out how much traffic the test needs, and it was
+  passed today's date. None of the goals stated either value, yet with the adapter's schema every run came back with an
+  invented sample size and today's date as the deadline, although the `purpose` said never to invent a figure and each
+  field's description said to leave it `null` when the goal states none. The schema isn't the cause: across five forms
+  of it (the adapter's titled union, an untitled union, the union left out of `required`, a plain type left out of
+  `required`, and the form Apple's own `@Generable` produces for an optional property), only 1 of 48 runs left a field
+  `null`. One plain sentence added to the prompt, telling the model to leave a field `null` when the goal doesn't state
+  it, gave `null` in 8 of 8 runs for one field and 5 of 8 for the other.
+- **An optional nested object comes back `null`.** Given a note that says "Heart rate 88",
+  `optional(:vitals) { object { integer :heart_rate } }` was `null` in 10 of 10 runs, while the same field required
+  returned 88 in 10 of 10. The schema sent is the expected `anyOf: [object, null]`, so whether this is the model's
+  preference for the `null` branch or something in how the union is written is not established; an earlier note that
+  reordering the union or describing the field doesn't help has not been re-checked. If that shape suits your
+  production model too, make the object required, with `[]` or `""` for "none" in its fields.
+- **A re-ask often gets the rejected answer back.** When Squishling rejects an answer, the adapter replays the
+  conversation as a transcript: the original prompt, the rejected response, then Squishling's "Your previous response
+  was rejected: ..." message. The model still returned its rejected answer word for word in 4 of 8 runs. Folding the
+  same text into a single prompt made it worse (8 of 8 identical), so the adapter keeps the transcript.
 - **It chooses less reliably** than a hosted model between enum values, so a classification can differ from production's.
+
+### Writing Squishling classes for Apple Foundation Models
+
+Each of these makes a class clearer for any model, so they belong in the class itself:
+
+- **Say plainly in `purpose` when a field must stay `null`**, for example "Leave a field null when the goal doesn't
+  state it." In the case above, neither the fields' descriptions nor a general "never invent a figure" was enough.
+- **Don't frame the task around a figure the model might compute.** "This reading is used to size the test" invites a
+  size; "read what the goal states" doesn't.
+- **Don't pass inputs the task doesn't need**, such as today's date. The model may copy one into a field.
+- **Write validation messages that say what to do.** A field's `validate:` or `squish_validate` message is what the
+  model reads on the re-ask: "leave `deadline` null unless the goal names a date" gives it something to change;
+  "`deadline` is invalid" doesn't.
+
+Don't reshape a class to suit this model: keep it correct for the hosted model you run in production. When the
+on-device model still can't do a call, that is a limit of development here, not a reason to change the class.
 
 ## Troubleshooting
 

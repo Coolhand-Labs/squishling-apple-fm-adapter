@@ -1,8 +1,13 @@
+<p align="center">
+  <img src="assets/squishling-apple-fm.png" alt="Squishling on Apple Foundation Models" width="480">
+</p>
+
 # squishling-apple_fm
 
-[Squishling](https://github.com/Coolhand-Labs/squishling) adapter for **Apple Intelligence**: run your Ruby LLM calls
-on the on-device model built into macOS 26 and later (Apple Foundation Models). No API key, no network, no cost, so
-you can try Squishling and develop against it locally, then run production on a hosted model.
+[Squishling](https://github.com/Coolhand-Labs/squishling) adapter for **Apple Intelligence**: it runs your Ruby LLM
+calls on the on-device model built into macOS 26 and later (Apple Foundation Models). No API key, no cost, and nothing
+goes over a network, so you can develop against Squishling locally. Squishling still validates every answer against
+your schema, so the typed result has the same shape a hosted model returns.
 
 ```ruby
 # Gemfile
@@ -26,8 +31,45 @@ class SentimentClassifier
 end
 
 SentimentClassifier.call(review: "Loved it, would buy again!")
-# => #<data sentiment="positive", quote=nil>, the same typed result a hosted model returns
+# => #<data sentiment="positive", quote=nil>, the same typed shape a hosted model returns
 ```
+
+## Why run Squishling on-device?
+
+Squishling is about the economics of tokens: spend them where deterministic code can't do the job, and get the most
+value out of each one. So what would you build if a token cost nothing more than electricity and a little latency?
+
+A small model handles simple, well-shaped calls, and on a Mac you already have one installed. With this adapter you
+get, for free:
+
+- **Development without a meter.** Build and iterate on real structured LLM calls with no API key and no bill, offline
+  and private.
+- **A safety net for simple mistakes** (Squishling 0.8+). Squishling can hand a call to the model when your Ruby
+  raises. Call a Hash method on a String, say after a data type changed, and the model tries to work out what you
+  meant. It is a small model and validation checks the shape of the answer, not that it is true, so read
+  [the limits](#know-the-limits) first:
+
+  ```ruby
+  class DisplayName
+    include Squishling
+
+    purpose "Return the user's display name from whatever was passed in."
+    output_schema { string :name }
+    squish_rescue NoMethodError   # hand the call to the model when the Ruby raises this
+
+    def call(user:) = result(name: user.fetch(:name))
+  end
+
+  DisplayName.call(user: { name: "Ada Lovelace" }).squished? # => false, the Ruby ran
+  DisplayName.call(user: "Ada Lovelace").name                # => "Ada Lovelace", recovered by the model
+  ```
+
+  This is Squishling's [`squish_rescue`](https://github.com/Coolhand-Labs/squishling/blob/main/docs/routing.md#rescuing-declared-errors-with-squish_rescue);
+  the adapter only supplies a model that costs nothing. In real code, declare the narrow error classes of your own
+  code, as Squishling advises.
+
+This adapter is for developing against Squishling. It is macOS-only and the model is small, so run production on a
+hosted model. To use this adapter only on a Mac that can run it, see [Options](#options).
 
 ## Requirements
 
@@ -38,6 +80,19 @@ SentimentClassifier.call(review: "Loved it, would buy again!")
 - Ruby 3.3+ and Squishling 0.5 or later.
 
 It adds no other gem, runs no server, and makes no network request.
+
+## What it does
+
+- Runs each request as one completion on the system model, in its own process, so Squishling's concurrent samples don't
+  share state. Squishling keeps validation, retries, escalation, and fallbacks.
+- Translates Squishling's strict schemas into the dialect Apple's guided generation reads, so the model is constrained to
+  the shape ([schemas](docs/how-it-works.md#schemas)).
+- Maps failures to Squishling's errors: a setup problem (no Apple Intelligence, no compiler, an untrusted cache) is a
+  `ConfigurationError`; a context overflow, refusal, crash, timeout, or rate limit is an `LLMError`
+  ([failures](docs/how-it-works.md#failures)).
+- Reports itself available on a Mac with a compiler (or a cached build), so it can sit in a candidate list ahead of a
+  hosted model (Squishling 0.8+). It can't tell whether Apple Intelligence is on; that stays a `ConfigurationError` at
+  call time.
 
 ## Options
 
@@ -89,6 +144,8 @@ your production model; don't reshape it to suit this one. See
 
 - **[How it works](docs/how-it-works.md)**: the Swift helper and its cache, how schemas are translated for Apple's guided
   generation, how failures map to Squishling's errors, limits, and troubleshooting.
+- [Squishling](https://github.com/Coolhand-Labs/squishling) and its [explainer](https://coolhand-labs.github.io/squishling/):
+  what a squished method is and why code is a cache for AI judgment.
 - [Squishling's adapters](https://github.com/Coolhand-Labs/squishling/blob/main/docs/adapters.md): the adapter contract
   and the other adapters.
 - [Changelog](CHANGELOG.md)

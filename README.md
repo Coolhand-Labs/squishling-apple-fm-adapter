@@ -140,6 +140,25 @@ your production model; don't reshape it to suit this one. See
 [Limits of the model](docs/how-it-works.md#limits-of-the-model) for the measurements and
 [Writing Squishling classes for Apple Foundation Models](docs/how-it-works.md#writing-squishling-classes-for-apple-foundation-models).
 
+## FAQ
+
+**Can I run an LLM from Ruby without an API key, as a free local LLM for development?** Yes. On a Mac with macOS 26+
+and Apple Intelligence turned on, this adapter runs [Squishling](https://github.com/Coolhand-Labs/squishling) calls on
+the built-in Apple Foundation Models model: free, offline, and private. The model is small and macOS-only, so run
+production on a hosted model ([limits](#know-the-limits)).
+
+**How do I use Apple Intelligence from Ruby or Rails?** Install the gem in your development group and set
+`config.adapter = :apple_fm` as shown above. Apple's framework is Swift-only, so the gem compiles a small bundled Swift
+helper with your `swiftc` on first use ([how it works](docs/how-it-works.md#the-swift-helper)).
+
+**Does it support structured output?** Yes. Squishling's strict schemas are translated for Apple's guided generation, and
+Squishling validates every answer, rejecting and retrying one that doesn't match
+([schemas](docs/how-it-works.md#schemas)).
+
+**What happens on a machine that can't run it, such as a Linux server?** With Squishling 0.8+, list it first in a
+candidate list and it falls through to the next entry; a Mac without Apple Intelligence still raises a
+`ConfigurationError` ([falling back](docs/how-it-works.md#falling-back-when-it-cant-run-here)).
+
 ## Documentation
 
 - **[How it works](docs/how-it-works.md)**: the Swift helper and its cache, how schemas are translated for Apple's guided
